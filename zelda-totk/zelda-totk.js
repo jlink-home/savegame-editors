@@ -1,7 +1,7 @@
 /*
-	The legend of Zelda: Tears of the Kingdom savegame editor (last update 2024-02-11)
+	The legend of Zelda: Tears of the Kingdom savegame editor (last update 2025-06-13)
 
-	by Marc Robledo 2023-2024
+	by Marc Robledo 2023-2025
 */
 
 var currentEditingItem;
@@ -9,7 +9,7 @@ var currentEditingItem;
 SavegameEditor={
 	Name:'The legend of Zelda: Tears of the Kingdom',
 	Filename:['progress.sav','caption.sav'],
-	Version:20240102,
+	Version:20250613,
 
 	/* Settings */
 	Settings:{
@@ -20,7 +20,8 @@ SavegameEditor={
 	Constants:{
 		GAME_VERSIONS:[
 			{version:'v1.0', fileSize:2307552, header:0x0046c3c8, metaDataStart:0x0003c050},
-			{version:'v1.1.x/v1.2.0', fileSize:2307656, header:0x0047e0f4, metaDataStart:0x0003c088}
+			{version:'v1.1.x/v1.2.x', fileSize:2307656, header:0x0047e0f4, metaDataStart:0x0003c088},
+			{version:'v1.4.x', fileSize:2307856 , header:0x0049e946, metaDataStart:0x0003c138}
 		]
 	},
 
@@ -480,8 +481,6 @@ SavegameEditor={
 	
 	fixItemAvailabilityFlag:function(item){
 		if(item.category==='key'){
-			var fixed=false;
-
 			var variable;
 			if(/^Obj_SubstituteCloth_/.test(item.id)){
 				variable=new Variable('OwnedParasailPattern.'+item.id.replace('Obj_SubstituteCloth_','Pattern').replace('PatternDefault','Default'), 'Bool');
@@ -511,8 +510,10 @@ SavegameEditor={
 				variable.value=true;
 				variable.save();
 				UI.toast(_('Fixed necessary usability flags for %s').replace('%s', '<strong>'+_(item.getItemTranslation())+'</strong>'), 'flags-fixed');
+				return true;
 			}
 		}
+		return false;
 	},
 	
 	
@@ -1667,7 +1668,7 @@ SavegameEditor={
 
 
 		/* parasail pattern */
-		this.parasailPattern=new Variable('PlayerStatus.ParasailPattern', 'Enum', ['Default','Pattern00','Pattern01','Pattern02','Pattern03','Pattern04','Pattern05','Pattern06','Pattern07','Pattern08','Pattern09','Pattern10','Pattern11','Pattern12','Pattern13','Pattern14','Pattern15','Pattern16','Pattern17','Pattern18','Pattern19','Pattern20','Pattern21','Pattern22','Pattern23','Pattern24','Pattern25','Pattern26','Pattern27','Pattern28','Pattern29','Pattern30','Pattern31','Pattern32','Pattern33','Pattern34','Pattern35','Pattern36','Pattern37','Pattern38','Pattern39','Pattern40','Pattern41','Pattern43','Pattern45','Pattern46','Pattern48','Pattern49','Pattern51','Pattern52','Pattern53','Pattern55','Pattern56']);
+		this.parasailPattern=new Variable('PlayerStatus.ParasailPattern', 'Enum', ['Default','Pattern00','Pattern01','Pattern02','Pattern03','Pattern04','Pattern05','Pattern06','Pattern07','Pattern08','Pattern09','Pattern10','Pattern11','Pattern12','Pattern13','Pattern14','Pattern15','Pattern16','Pattern17','Pattern18','Pattern19','Pattern20','Pattern21','Pattern22','Pattern23','Pattern24','Pattern25','Pattern26','Pattern27','Pattern28','Pattern29','Pattern30','Pattern31','Pattern32','Pattern33','Pattern34','Pattern35','Pattern36','Pattern37','Pattern38','Pattern39','Pattern40','Pattern41','Pattern43','Pattern45','Pattern46','Pattern48','Pattern49','Pattern51','Pattern52','Pattern53','Pattern55','Pattern56','Pattern57','Pattern58','Pattern59','Pattern60','Pattern61']);
 		this._htmlSelectParasailPattern=this.parasailPattern.buildHtmlInputs(true);
 		for(var i=1; i<this._htmlSelectParasailPattern.children.length; i++){
 			$(this._htmlSelectParasailPattern.children[i]).html(_($(this._htmlSelectParasailPattern.children[i]).html().replace('Pattern', 'Obj_SubstituteCloth_')));

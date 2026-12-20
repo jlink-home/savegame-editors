@@ -1,13 +1,13 @@
 /*
-	The legend of Zelda: Breath of the wild v20230902
-	by Marc Robledo 2017-2020
+	The legend of Zelda: Breath of the wild v20260821
+	by Marc Robledo 2017-2026
 */
 var currentEditingItem=0;
 
 SavegameEditor={
 	Name:'The legend of Zelda: Breath of the wild',
 	Filename:'game_data.sav',
-	Version:20230902,
+	Version:20250718,
 
 	/* Constants */
 	Constants:{
@@ -16,9 +16,9 @@ SavegameEditor={
 		STRING64_SIZE:0x80,
 
 		//missing versions: 1.1.1, 1.1.2 and 1.4.1
-		VERSION:				['v1.0', 'v1.1', 'v1.2', 'v1.3', 'v1.3.1', 'Kiosk', 'v1.3.3','v1.3.4', 'v1.4',  'v1.5',  'v1.5*',  'v1.6',  'v1.6*', 'v1.6**','v1.6***'],
-		FILESIZE:				[896976, 897160, 897112, 907824, 907824,  916576,  1020648, 1020648,   1027208, 1027208, 1027248, 1027216, 1027216, 1027216, 1027216],
-		HEADER:					[0x24e2, 0x24ee, 0x2588, 0x29c0, 0x2a46,  0x2f8e,  0x3ef8,  0x3ef9,    0x471a,  0x471b, 0x471b,  0x471e, 0x0f423d, 0x0f423e,0x0f423f],
+		VERSION:				['v1.0', 'v1.1', 'v1.2', 'v1.3', 'v1.3.1', 'Kiosk', 'v1.3.3','v1.3.4', 'v1.4',  'v1.5',  'v1.5*',  'v1.6',  'v1.6*', 'v1.6**','v1.6***','v1.8/v1.9'],
+		FILESIZE:				[896976, 897160, 897112, 907824, 907824,  916576,  1020648, 1020648,   1027208, 1027208, 1027248, 1027216, 1027216, 1027216, 1027216, 1027248],
+		HEADER:					[0x24e2, 0x24ee, 0x2588, 0x29c0, 0x2a46,  0x2f8e,  0x3ef8,  0x3ef9,    0x471a,  0x471b, 0x471b ,  0x471e, 0x0f423d, 0x0f423e,0x0f423f, 0x4730],
 
 		ICON_TYPES:{SWORD: 27, BOW:28, SHIELD:29, POT:30, STAR:31, CHEST:32,SKULL:33,LEAF:34,TOWER:35}
 	},
@@ -68,11 +68,15 @@ SavegameEditor={
 	_writeFloat32:function(offset,val,arrayIndex){if(arrayIndex)tempFile.writeF32(offset+8*arrayIndex,val);else tempFile.writeF32(offset,val)},
 	_writeString:function(offset,str,len){
 		len=len || 8;
+		var bytes=new TextEncoder().encode(str);
+		var byteLength=Math.min(bytes.length, len*4-1); // leave room for the null terminator
+		// Do not split a UTF-8 character when truncating to the field size.
+		while(byteLength>0 && byteLength<bytes.length && (bytes[byteLength]&0xc0)===0x80)
+			byteLength--;
 		for(var i=0; i<len; i++){
 			tempFile.writeBytes(offset,[0,0,0,0]);
-			var fourBytes=str.substr(i*4, 4);
-			for(j=0; j<fourBytes.length; j++){
-				tempFile.writeU8(offset+j, fourBytes.charCodeAt(j));
+			for(var j=0; j<4 && i*4+j<byteLength; j++){
+				tempFile.writeU8(offset+j, bytes[i*4+j]);
 			}
 			offset+=8;
 		}
@@ -133,12 +137,15 @@ SavegameEditor={
 
 	_readString:function(offset, len){
 		len=len || 8;
-		var txt='';
+		var bytes=new Uint8Array(len*4);
 		for(var j=0; j<len; j++){
-			txt+=tempFile.readString(offset,4);
+			for(var k=0; k<4; k++)
+				bytes[j*4+k]=tempFile.readU8(offset+k);
 			offset+=8;
 		}
-		return txt
+		// Decode after joining the payloads: a UTF-8 character can span two records.
+		var end=bytes.indexOf(0);
+		return new TextDecoder('utf-8').decode(end===-1? bytes : bytes.subarray(0,end));
 	},
 	_readString64:function(offset,arrayIndex){
 		if(typeof arrayIndex==='number')
@@ -244,8 +251,33 @@ SavegameEditor={
 			
 			(row.previousElementSibling || row).scrollIntoView({block:'start', behavior:'smooth'});
 			this.editItem(i);
+
+        // Add Modifier Select and Input if Weapon, Shield or Bow
+        const itemCat = this._getItemCategory(itemNameId)
+        if(["weapons","shields","bows"].includes(itemCat)) {
+            let cat = itemCat.slice(0, -1) // remove trailing s
+            let item_num = document.getElementById(`container-${itemCat}`).childElementCount - 1
+            this.addModifierFlagsToItem(item_num, cat, row)
+        }
 		}
 	},
+
+    addModifierFlagsToItem: function(i, itemCat, row) {
+        let col = itemCat
+        let cat = col.toUpperCase()
+        // Get Item Modifier by name and index
+				var modifier = tempFile.readU32(this.Offsets[`FLAGS_${cat}`]+i*8);
+				var modifierSelect = select('modifier-'+col+'s-'+i,
+                                    BOTW_Data.MODIFIERS.concat({value:modifier,name:this._toHexInt(modifier)}));
+				modifierSelect.value=modifier;
+        // Grab 2nd child in row and append select and input
+				var additional= row.children[2];
+				additional.appendChild(modifierSelect);
+				additional.appendChild(inputNumber(
+            'modifier-'+col+'s-value-'+i, 0, 0xffffffff,
+            tempFile.readU32(this.Offsets[`FLAGSV_${cat}`]+i*8)
+        ));
+    },
 
 	editItem:function(i){
 		currentEditingItem=i;
@@ -331,19 +363,6 @@ SavegameEditor={
 		return arr2;
 	},
 
-
-	changeEndianess:function(){
-		var tempFileByteSwapped=new MarcFile(tempFile.fileSize);
-		tempFileByteSwapped.fileType=tempFile.fileType;
-		tempFileByteSwapped.fileName=tempFile.fileName;
-		tempFileByteSwapped.littleEndian=!tempFile.littleEndian;
-		for(var i=0; i<tempFile.fileSize; i+=4){
-			tempFileByteSwapped.writeU32(i, tempFile.readU32(i));
-		}
-		tempFile=tempFileByteSwapped;
-		this.checkValidSavegame();
-	},
-
 	/* check if savegame is valid */
 	_checkValidSavegameByConsole:function(switchMode){
 		var CONSOLE=switchMode?'Switch':'Wii U';
@@ -385,6 +404,7 @@ SavegameEditor={
 		setNumericRange('relic-gerudo', 0, 99);
 		setNumericRange('relic-goron', 0, 99);
 		setNumericRange('relic-rito', 0, 99);
+		setNumericRange('map-pins-to-add', 1, MAX_MAP_PINS);
 
 		/* prepare edit item selector */
 		this.selectItem.categories={};
@@ -481,7 +501,7 @@ SavegameEditor={
 		var seconds=timeVal%60;
 		if(seconds<10)seconds='0'+seconds;
 		var minutes=parseInt(timeVal/60)%60;
-		if(minutes<10)seconds='0'+seconds;
+		if(minutes<10)minutes='0'+minutes;
 		return parseInt(timeVal/3600)+':'+minutes+':'+seconds;
 	},
 
@@ -548,6 +568,7 @@ SavegameEditor={
 		empty('container-food');
 		empty('container-other');
 
+    let out_of_order = []
 		var modifiersArray=[0,0,0];
 		var search=0; //0:weapons, 1:bows, 2:shields
 		for(var i=0; i<this.Constants.MAX_ITEMS; i++){
@@ -574,10 +595,13 @@ SavegameEditor={
 				modifiersArray[0]++;
 			}else if(itemCat==='bows' && search===1 && itemNameId.startsWith('Weapon_')){
 				modifiersArray[1]++;
+      }else if(itemCat === "bows" && search == 1 && !itemNameId.startsWith('Weapon_')){
 			}else if(itemCat==='shields' && search===2){
 				modifiersArray[2]++;
-			}
-
+			} else if(["weapons", "bows", "shields"].includes(itemCat )) {
+          const el = document.getElementById(`container-${itemCat}`).lastChild
+          out_of_order.push({itemCat, el})
+      }
 		}
 		MarcTooltips.add('#container-weapons input',{text:'Weapon durability',position:'bottom',align:'right'});
 		MarcTooltips.add('#container-bows input',{text:'Bow durability',position:'bottom',align:'right'});
@@ -598,6 +622,16 @@ SavegameEditor={
 				additional.appendChild(inputNumber('modifier-'+modifierColumn+'s-value-'+i, 0, 0xffffffff, tempFile.readU32(this.Offsets['FLAGSV_'+modifierColumn.toUpperCase()]+i*8)));
 			}
 		}
+
+    for(const item of out_of_order) {
+      let n = ["weapons", "bows","shields"].indexOf(item.itemCat)
+      if(n < 0) { continue }
+      let item_num = modifiersArray[n]
+      modifiersArray[n] += 1
+      let key = `container-${item.itemCat}`
+      let cat = item.itemCat.slice(0, -1) // remove trailing 's'
+      this.addModifierFlagsToItem(item_num, cat, item.el)
+    }
 
 
 		/* horses */
@@ -953,8 +987,10 @@ function addToMap(data, icon){
 		bDist = dist(px,py,pz,b.L);
 		return aDist - bDist
 	})
+	// how many pins the user asked to add (clamped to 1-MAX_MAP_PINS by setNumericRange)
+	var requested = getValue('map-pins-to-add');
 	var count = 0;
-	for (var i = 0; i<points.length && mapPinCount<MAX_MAP_PINS; i++){
+	for (var i = 0; i<points.length && count<requested && mapPinCount<MAX_MAP_PINS; i++){
 		var pt = points[i]
 		var hash = pt.H;
 		var offset=SavegameEditor._searchHash(hash);
@@ -966,6 +1002,13 @@ function addToMap(data, icon){
 	}
 	setValue('number-map-pins', mapPinCount);
 	return count;
+}
+
+function alertMapPinsAdded(n, what){
+	var message = n+' pins for missing '+what+' added to map';
+	if (mapPinCount>=MAX_MAP_PINS && n<getValue('map-pins-to-add'))
+		message += '<br/>Map pin limit ('+MAX_MAP_PINS+') reached, clear map pins to add more.';
+	MarcDialogs.alert(message);
 }
 
 function addMapPin(icon, location){
@@ -998,27 +1041,27 @@ function addMapPin(icon, location){
 
 function addKoroksToMap(){
 	var n = addToMap(BOTW_Data.KOROKS, SavegameEditor.Constants.ICON_TYPES.LEAF);
-	MarcDialogs.alert(n+' pins for missing Korok seeds added to map');
+	alertMapPinsAdded(n, 'Korok seeds');
 }
 
 function addHinoxToMap(){
 	var n = addToMap(BOTW_Data.DEFEATED_HINOX, SavegameEditor.Constants.ICON_TYPES.SKULL);
-	MarcDialogs.alert(n+' pins for missing Hinox added to map');
+	alertMapPinsAdded(n, 'Hinox');
 }
 
 function addTalusToMap(){
 	var n = addToMap(BOTW_Data.DEFEATED_TALUS, SavegameEditor.Constants.ICON_TYPES.SHIELD);
-	MarcDialogs.alert(n+' pins for missing Talus added to map');
+	alertMapPinsAdded(n, 'Talus');
 }
 
 function addMoldugaToMap(){
 	var n = addToMap(BOTW_Data.DEFEATED_MOLDUGA, SavegameEditor.Constants.ICON_TYPES.CHEST);
-	MarcDialogs.alert(n+' pins for missing Molduga added to map');
+	alertMapPinsAdded(n, 'Molduga');
 }
 
 function addLocationsToMap(){
 	var n = addToMap(BOTW_Data.LOCATIONS, SavegameEditor.Constants.ICON_TYPES.STAR);
-	MarcDialogs.alert(n+' pins for missing locations added to map');
+	alertMapPinsAdded(n, 'locations');
 }
 
 
